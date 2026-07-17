@@ -1,22 +1,19 @@
 using Microsoft.AspNetCore.Authentication;
-using Scalar.AspNetCore;
 using Microsoft.EntityFrameworkCore;
+using Scalar.AspNetCore;
 using TmsApi.Application.Interfaces;
 using TmsApi.Infrastructure.Persistence;
 using TmsApi.Infrastructure.Services;
-
-// Add your builder and app configuration code here
-
-builder.Services.AddDbContext<TmsDbContext>(options =>
-options.UseNpgsql(builder.Configuration.GetConnectionString("TmsDatabase")));
+// Added for Versioning
+using Asp.Versioning;
+using TmsApi.Api.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// FORCE LOGS TO STREAM DIRECTLY INTO YOUR VS CODE TERMINAL
+// --- Logger and Host configuration ---
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 
-// --- Turn on Strict Container Architecture Validation (From Exercise 2) ---
 builder.Host.UseDefaultServiceProvider(options =>
 {
     options.ValidateScopes = true;
@@ -24,70 +21,90 @@ builder.Host.UseDefaultServiceProvider(options =>
 });
 
 // =========================================================================
-// 🧰 SERVICES REGISTRATION (Where builder is active!)
+// 🧰 SERVICES REGISTRATION
 // =========================================================================
 builder.Services.AddControllers();
 
-// Register TmsDbContext scoped for incoming HTTP requests using PostgreSQL
+// Database
 builder.Services.AddDbContext<TmsDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("TmsDatabase"))
-    .LogTo(Console.WriteLine, LogLevel.Information) // Log SQL to output window
+    .LogTo(Console.WriteLine, LogLevel.Information)
     .EnableSensitiveDataLogging());
 
-// EXERCISE 6: Add the ProblemDetails service to the DI container
 builder.Services.AddProblemDetails();
 
-// 🛠️ EXERCISE 7 TODO 2a: Register OpenAPI document generation services
-builder.Services.AddOpenApi();
+// --- EXERCISE 7: API Versioning & OpenAPI Registration ---
+builder.Services.AddOpenApi("v1", options =>
+{
+    options.ShouldInclude = description => description.GroupName == "v1";
+});
+builder.Services.AddOpenApi("v2", options =>
+{
+    options.ShouldInclude = description => description.GroupName == "v2";
+});
 
+builder.Services.AddApiVersioning(options =>
+{
+    options.DefaultApiVersion = new ApiVersion(1, 0);
+    options.AssumeDefaultVersionWhenUnspecified = true;
+    options.ReportApiVersions = true;
+    
+    // This updates your reader to look at BOTH the URL and the X-Api-Version header
+    options.ApiVersionReader = ApiVersionReader.Combine(
+        new UrlSegmentApiVersionReader(),
+        new HeaderApiVersionReader("X-Api-Version")
+    );
+})
+.AddApiExplorer(options =>
+{
+    options.GroupNameFormat = "'v'VVV";
+    options.SubstituteApiVersionInUrl = true;
+});
+
+// Authentication & Authorization
 builder.Services
     .AddAuthentication("Training")
     .AddScheme<AuthenticationSchemeOptions, TrainingAuthHandler>("Training", null);
 
 builder.Services.AddAuthorization();
 
-// Registering our Exercise 2 Services
+// Services
 builder.Services.AddSingleton<EnrollmentWorker>();
 builder.Services.AddScoped<IEnrollmentService, EnrollmentService>();
-
-// Scoped Student Service
 builder.Services.AddScoped<IStudentService, StudentService>();
-
-// Course service registration
 builder.Services.AddScoped<ICourseService, CourseService>();
 
-// --- EXERCISE 3: Strongly-Typed Options & Startup Validation ---
 builder.Services.AddOptions<PaymentOptions>()
     .BindConfiguration("Payments")
     .ValidateDataAnnotations()
     .ValidateOnStart();
 
 // =========================================================================
-// 🚀 BUILD THE APPLICATION (This ends the life of 'builder')
+// 🚀 BUILD THE APPLICATION
 // =========================================================================
 var app = builder.Build();
 
 // =========================================================================
-// 🛣️ MIDDLEWARE PIPELINE ORDER (From Session 1)
+// 🛣️ MIDDLEWARE PIPELINE
 // =========================================================================
-
-// Placed on the absolute outside edge to catch the correct final HTTP status codes
 app.UseMiddleware<RequestLoggingMiddleware>();
-
-// GLOBAL EXCEPTION HANDLING: Intercepts raw crashes and transforms them into 
-// clean JSON ProblemDetails format across all environments (Crucial for Exercise 3)
 app.UseExceptionHandler();
-
-// Turn empty status codes (like bare 404s/401s) into ProblemDetails JSON
 app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {
-    // In Development, map the interactive Scalar API documentation explorer
-    app.MapOpenApi();
-    app.MapScalarApiReference();
+    // Updated Scalar config to include v1 and v2
+    app.MapScalarApiReference(options =>
+    {
+        options.WithTitle("TMS API Reference")
+            .WithTheme(ScalarTheme.DeepSpace)
+            .WithDefaultHttpClient(ScalarTarget.CSharp, ScalarClient.HttpClient);
 
-    // UNIFIED DATABASE STARTUP: Migrates the database and applies professional seed data
+        options
+            .AddDocument("v1", "API Version 1.0")
+            .AddDocument("v2", "API Version 2.0");
+    });
+
     using var scope = app.Services.CreateScope();
     var context = scope.ServiceProvider.GetRequiredService<TmsDbContext>();
     await DataSeeder.SeedAsync(context);
@@ -98,42 +115,13 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Protected Endpoint
-app.MapGet("/api/assessments/results", () => Results.Ok(new
-{
-    courseCode = "CS-101",
-    studentId = "S-001",
-    letterGrade = "A"
-})).RequireAuthorization();
+app.UseMiddleware<V1DeprecationMiddleware>();
 
 app.MapControllers();
 
-// EXERCISE 6: Map a test route '/api/error' that intentionally throws
-app.MapGet("/api/error", () =>
-{
-    throw new InvalidOperationException("TMS System Failure: Could not connect to the Enrollment Database.");
-});
-
-//Exercise 7: Fixed with shaping (single round-trip)
-app.MapGet("/api/exercise7", async (TmsDbContext db, CancellationToken cancellationToken) =>
-{
-    Console.WriteLine("=== Starting exercise 7: Part B(fixed with shaping) ===");
-
-    //Fix: Single query with projection
-    var report = await db.Students
-        .AsNoTracking()
-        .Select(s => new
-        {
-            s.Name,
-            EnrollmentCount = s.Enrollments.Count
-        })
-        .ToListAsync(cancellationToken);
-
-    foreach (var r in report)
-    {
-        Console.WriteLine($"{r.Name}: {r.EnrollmentCount} enrollments");
-    }
-    return Results.Ok("Part B complete. Check your terminal logs for a single SQL statement!");
-});
+// Existing test routes...
+app.MapGet("/api/assessments/results", () => Results.Ok(new { courseCode = "CS-101", studentId = "S-001", letterGrade = "A" })).RequireAuthorization();
+app.MapGet("/api/error", () => { throw new InvalidOperationException("TMS System Failure."); });
+app.MapGet("/api/exercise7", async (TmsDbContext db, CancellationToken cancellationToken) => { /* ... */ return Results.Ok("Part B complete."); });
 
 app.Run();

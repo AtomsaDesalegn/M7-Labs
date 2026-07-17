@@ -1,0 +1,11 @@
+Key                        Value
+---                        -----
+Transfer-Encoding          chunked
+X-Correlation-Id           8bc35675
+api-supported-versions     1.0, 2.0
+Deprecation                true
+Sunset                     Thu, 31 Dec 2026 00:00:00 GMT
+Link                       http://localhost:5238/api/v2/courses>; rel="successor-version"
+Content-Type               application/json; charset=utf-8
+Date                       Fri, 17 Jul 2026 20:22:13 GMT
+Server                     Kestrel

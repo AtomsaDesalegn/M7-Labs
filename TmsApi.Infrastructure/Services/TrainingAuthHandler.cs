@@ -11,8 +11,9 @@ public class TrainingAuthHandler : AuthenticationHandler<AuthenticationSchemeOpt
     public TrainingAuthHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,
-        UrlEncoder encoder)
-        : base(options, logger, encoder)
+        UrlEncoder encoder,
+        ISystemClock clock) // Add this parameter
+        : base(options, logger, encoder, clock)
     {
     }
 

@@ -8,7 +8,6 @@ namespace TmsApi.Api.Controllers;
 [Route("api/reports")]
 public class ReportController(TmsDbContext context) : ControllerBase
 {
-    // 1. How many active students have GPA >= 3.0?
     [HttpGet("active-high-gpa-count")]
     public async Task<IActionResult> GetActiveHighGpaCount()
     {
@@ -19,7 +18,6 @@ public class ReportController(TmsDbContext context) : ControllerBase
         return Ok(new { ActiveHighGpaStudentsCount = count });
     }
 
-    // 2. Which courses have the most enrollments, sorted descending?
     [HttpGet("courses-by-enrollment")]
     public async Task<IActionResult> GetCoursesByEnrollment()
     {
@@ -35,38 +33,38 @@ public class ReportController(TmsDbContext context) : ControllerBase
         return Ok(list);
     }
 
-    // 3. What is the average GPA per course?
     [HttpGet("average-gpa-per-course")]
     public async Task<IActionResult> GetAverageGpaPerCourse()
     {
+        // Added null checks to satisfy CS8602
         var list = await context.Enrollments
-            .GroupBy(e => e.Course.Title)
+            .Where(e => e.Course != null && e.Student != null)
+            .GroupBy(e => e.Course!.Title)
             .Select(g => new
             {
                 Course = g.Key,
-                AverageGPA = g.Average(e => e.Student.GPA)
+                AverageGPA = g.Average(e => e.Student!.GPA)
             })
             .ToListAsync();
 
         return Ok(list);
     }
 
-    // 4. Which students have zero enrollments? (Showing both patterns)
     [HttpGet("unenrolled-students")]
     public async Task<IActionResult> GetUnenrolledStudents()
     {
-        // Approach A: Using Subquery (NOT EXISTS)
         var approachA = await context.Students
             .Where(s => !s.Enrollments.Any())
             .Select(s => s.Name)
             .ToListAsync();
 
-        // Approach B: Using EF Core .LeftJoin() pattern
         var approachB = await context.Students
-            .LeftJoin(context.Enrollments,
+            .GroupJoin(context.Enrollments,
                 s => s.Id,
                 e => e.StudentId,
-                (s, e) => new { s, e })
+                (s, enrollments) => new { s, enrollments })
+            .SelectMany(x => x.enrollments.DefaultIfEmpty(),
+                (x, e) => new { x.s, e })
             .Where(x => x.e == null)
             .Select(x => x.s.Name)
             .ToListAsync();

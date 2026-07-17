@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using TmsApi.Infrastructure.Persistence;
 using  TmsApi.Domain.Entities;
+using TmsApi.Infrastructure.Persistence;
 
 namespace  TmsApi.Api.Controllers;
 [ApiController]
