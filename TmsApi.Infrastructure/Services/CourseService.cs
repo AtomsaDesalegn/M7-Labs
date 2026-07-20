@@ -34,16 +34,13 @@ public class CourseService(TmsDbContext context, ILogger<CourseService> logger) 
         return (await GetByIdAsync(course.Id, ct))!;
     }
 
-    // Updated to handle true database-level pagination variables
     public async Task<(IEnumerable<CourseResponseDto> Items, int TotalCount)> GetPagedCoursesAsync(int page, int pageSize, CancellationToken ct)
     {
-        // Query 1: Exactly one SELECT COUNT(*) database statement
         var totalCount = await context.Courses.CountAsync(ct);
 
-        // Query 2: Exactly one paged SELECT ... LIMIT ... OFFSET database statement
         var items = await context.Courses
             .AsNoTracking()
-            .OrderBy(c => c.Id) // Explicit sorting ensures consistent SQL offsetting
+            .OrderBy(c => c.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(c => new CourseResponseDto(
@@ -53,7 +50,6 @@ public class CourseService(TmsDbContext context, ILogger<CourseService> logger) 
         return (items, totalCount);
     }
 
-    // Fallback implementation to satisfy standard interface requirements if needed elsewhere
     public async Task<IEnumerable<Course>> GetAllAsync(CancellationToken ct)
     {
         return await context.Courses.AsNoTracking().ToListAsync(ct);
@@ -74,4 +70,11 @@ public class CourseService(TmsDbContext context, ILogger<CourseService> logger) 
 
     public Task<bool> CodeExistsAsync(string code, CancellationToken ct) =>
         context.Courses.AsNoTracking().AnyAsync(c => c.Code == code, ct);
+    
+    public async Task<TmsApi.Domain.Entities.Course?> GetByCodeAsync(string code, CancellationToken ct)
+    {
+        return await context.Courses
+            .Include(c => c.Enrollments) // Essential for the EnrollStudentHandler logic
+            .FirstOrDefaultAsync(c => c.Code == code, ct);
+    }
 }

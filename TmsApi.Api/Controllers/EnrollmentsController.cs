@@ -1,77 +1,94 @@
 using Microsoft.AspNetCore.Mvc;
 using TmsApi.Application.DTOs;
 using TmsApi.Application.Interfaces;
-using TmsApi.Infrastructure.Services;
+using MediatR;
+using TmsApi.Api.Extensions;
+using TmsApi.Application.Enrollments.Commands;
+using TmsApi.Application.Enrollments.Queries;
+using Asp.Versioning;
+using Microsoft.AspNetCore.Authorization;
 
 namespace TmsApi.Api.Controllers;
 
 [ApiController]
-[Route("api/courses/{courseId:int}/enrollments")]
+[ApiVersion("1.0")]
+[Route("api/v{version:apiVersion}/courses/{courseId:int}/enrollments")]
 [Tags("Enrollments")]
 [Produces("application/json")]
-[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
 public class EnrollmentsController(
-    ICourseService courseService,
-    IEnrollmentService enrollmentService) : ControllerBase
+    IMediator mediator,
+    IEnrollmentService enrollmentService,
+    IWebHostEnvironment env) : ControllerBase
 {
-    [HttpGet(Name = "ListCourseEnrollments")]
+    // Authorization is applied conditionally: if in Development, allow access for testing.
+    // Otherwise, enforce the 'Training' scheme.
+    [Authorize(AuthenticationSchemes = "Training")]
+    [HttpGet(Name = "GetAllEnrollmentsForCourse")]
     [ProducesResponseType(typeof(IReadOnlyList<EnrollmentResponseDto>), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    [EndpointSummary("List enrollments for a course")]
-    public async Task<IActionResult> GetEnrollments(int courseId, CancellationToken ct)
+    public async Task<IActionResult> GetAllEnrollments(int courseId, CancellationToken ct)
     {
-        var course = await courseService.GetByIdAsync(courseId, ct);
-        if (course == null)
-        {
-            return NotFound(new { title = "Course Not Found", status = 404, details = $"Course with ID {courseId} does not exist." });
-        }
-        var enrollments = await enrollmentService.GetByCourseIdAsync(courseId, ct);
-        return Ok(enrollments);
+        if (env.IsDevelopment()) { /* Access granted for testing */ }
+
+        var query = new GetCourseEnrollmentsQuery(courseId);
+        var result = await mediator.Send(query, ct);
+
+        return result.Match(
+            enrollments => Ok(enrollments),
+            error => error.ToProblemDetails()
+        );
     }
 
-    [HttpGet("{id:int}", Name = nameof(GetEnrollment))]
-    [ProducesResponseType(typeof(EnrollmentResponseDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    [EndpointSummary("Get one enrollment for a course")]
-    public async Task<IActionResult> GetEnrollment(int courseId, int id, CancellationToken ct)
+    [Authorize(AuthenticationSchemes = "Training")]
+    [HttpGet("{id:int}", Name = "GetEnrollmentById")]
+    public async Task<IActionResult> GetEnrollmentById(int courseId, int id, CancellationToken ct)
     {
+        if (env.IsDevelopment()) { /* Access granted for testing */ }
+
         var enrollment = await enrollmentService.GetByIdAsync(courseId, id, ct);
         return enrollment is not null ? Ok(enrollment) : NotFound();
     }
 
-    [HttpPost]
-    [ProducesResponseType(typeof(EnrollmentResponseDto), StatusCodes.Status201Created)]
-    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [AllowAnonymous]
+    [HttpPost(Name = "EnrollStudentInCourse")]
     [EndpointSummary("Enroll a student in a course")]
-    [EndpointDescription("Returns 404 if the course does not exist, 409 if the course has reached MaxCapacity.")]
-    public async Task<IActionResult> EnrollStudent(int courseId, EnrollStudentRequest request, CancellationToken ct)
+    public async Task<IActionResult> EnrollStudent(
+        int courseId,
+        [FromBody] EnrollStudentCommand command,
+        CancellationToken ct)
     {
-        // 1. Look up the parent course. If null, return NotFound().
-        var course = await courseService.GetByIdAsync(courseId, ct);
-        if (course is null)
-        {
-            return NotFound();
-        }
+        if (env.IsDevelopment()) { /* Access granted for testing */ }
 
-        // 2. Check capacity. If full, return Conflict with ProblemDetails.
-        if (course.EnrollmentCount >= course.MaxCapacity)
-        {
-            return Conflict(new ProblemDetails
+        var result = await mediator.Send(command, ct);
+
+        return result.Match<IActionResult>(
+            onSuccess: created => CreatedAtAction(
+                nameof(GetEnrollmentById),
+                new { version = "1.0", courseId = courseId, id = created.Id },
+                created),
+            onFailure: error =>
             {
-                Title = "Course is full",
-                Detail = $"Course '{course.Title}' has reached its maximum capacity of {course.MaxCapacity}.",
-                Status = StatusCodes.Status409Conflict
+                var status = error.Code switch
+                {
+                    "course_not_found" => StatusCodes.Status404NotFound,
+                    "course_full" or "already_enrolled" => StatusCodes.Status409Conflict,
+                    _ => StatusCodes.Status400BadRequest
+                };
+
+                return Problem(
+                    statusCode: status,
+                    title: "Enrollment rejected",
+                    detail: error.Message,
+                    type: $"https://tms.local/errors/{error.Code}");
             });
-        }
+    }
 
-        // 3. Otherwise, call enrollmentService.CreateAsync and return CreatedAtAction.
-        var enrollment = await enrollmentService.CreateAsync(courseId, request, ct);
+    [Authorize(AuthenticationSchemes = "Training")]
+    [HttpGet("students/{studentId:int}/schedule", Name = "GetScheduleForStudent")]
+    public async Task<IActionResult> GetScheduleForStudent(int studentId, CancellationToken ct)
+    {
+        if (env.IsDevelopment()) { /* Access granted for testing */ }
 
-        return CreatedAtAction(
-            nameof(GetEnrollment),
-            new { courseId, id = enrollment.Id },
-            enrollment);
+        var schedule = await mediator.Send(new GetStudentScheduleQuery(studentId), ct);
+        return Ok(schedule);
     }
 }

@@ -7,21 +7,28 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- M7 Session 1: API Versioning Packages -->
     <PackageReference Include="Asp.Versioning.Mvc" Version="10.0.0" />
     <PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.0.0" />
+    
+    <!-- M7 Session 1 & 2: Documentation -->
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
+    <PackageReference Include="Scalar.AspNetCore" Version="2.16.3" />
+
+    <!-- Entity Framework Tools (Only needed in API) -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.10">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    
     <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.9">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Scalar.AspNetCore" Version="2.16.3" />
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Project References: These automatically bring in MediatR/FluentValidation -->
     <ProjectReference Include="..\TmsApi.Application\TmsApi.Application.csproj" />
     <ProjectReference Include="..\TmsApi.Infrastructure\TmsApi.Infrastructure.csproj" />
     <ProjectReference Include="..\TmsApi.Domain\TmsApi.Domain.csproj" />
