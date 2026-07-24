@@ -11,8 +11,7 @@ public interface IEnrollmentService
     Task<IEnumerable<EnrollmentResponseDto>> GetByCourseIdAsync(int courseId, CancellationToken ct);
 
     Task<IEnumerable<TmsApi.Domain.Entities.Enrollment>> GetByStudentIdAsync(int studentId, CancellationToken ct);
-    
-  
+
     Task<bool> ExistsAsync(int courseId, int studentId, CancellationToken ct);
 
     Task<bool> ExistsAsync(int studentId, string courseCode, CancellationToken ct);

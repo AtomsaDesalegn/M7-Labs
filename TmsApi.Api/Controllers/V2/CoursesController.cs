@@ -1,5 +1,6 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using TmsApi.Infrastructure.Persistence;
 
@@ -60,5 +61,24 @@ public class CoursesController(TmsDbContext context) : ControllerBase
                 enroll = "/api/v2/enrollments"
             }
         });
+    }
+
+    [HttpGet("search")]
+    [EnableRateLimiting("search")]
+    public async Task<IActionResult> SearchCourses([FromQuery] string? term, CancellationToken ct = default)
+    {
+        var results = await context.Courses
+            .AsNoTracking()
+            .Where(c => term == null || c.Title.Contains(term) || c.Code.Contains(term))
+            .Select(c => new
+            {
+                c.Id,
+                c.Title,
+                c.Code,
+                c.MaxCapacity
+            })
+            .ToListAsync(ct);
+
+        return Ok(results);
     }
 }

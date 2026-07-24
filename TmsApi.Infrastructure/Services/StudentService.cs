@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using TmsApi.Application.Common;
 using TmsApi.Application.DTOs;
 using TmsApi.Application.Interfaces;
 using TmsApi.Domain.Entities;
@@ -9,15 +10,24 @@ namespace TmsApi.Infrastructure.Services;
 
 public class StudentService(TmsDbContext context, ILogger<StudentService> logger) : IStudentService
 {
-    public async Task<StudentResponseDto?> GetByIdAsync(int id, CancellationToken ct)
+    public async Task<Result<StudentResponseDto, IError>> GetByIdAsync(int id, CancellationToken ct)
     {
-        return await context.Students
+        var student = await context.Students
             .AsNoTracking()
             .Where(s => s.Id == id)
             .Select(s => new StudentResponseDto(s.Id, s.RegistrationNumber, s.Name, s.GPA, s.Age, s.IsActive))
             .FirstOrDefaultAsync(ct);
+
+        if (student is null)
+        {
+            return Result<StudentResponseDto, IError>.Failure(
+                new Error("Student.NotFound", $"Student with ID '{id}' was not found.")
+            );
+        }
+
+        return Result<StudentResponseDto, IError>.Success(student);
     }
-    
+
     public async Task<StudentResponseDto> CreateAsync(CreateStudentRequestDto requestDto, CancellationToken ct)
     {
         var student = new Student
@@ -34,7 +44,8 @@ public class StudentService(TmsDbContext context, ILogger<StudentService> logger
 
         logger.LogInformation("Created student {StudentId} ({RegistrationNumber})", student.Id, student.RegistrationNumber);
 
-        return(await GetByIdAsync(student.Id, ct))!;
+        var createdResult = await GetByIdAsync(student.Id, ct);
+        return createdResult.Value;
     }
 
     public async Task<(IEnumerable<StudentResponseDto> Items, int TotalCount)> GetPagedStudentsAsync(int page, int pageSize, CancellationToken ct)
@@ -47,7 +58,7 @@ public class StudentService(TmsDbContext context, ILogger<StudentService> logger
             .Take(pageSize)
             .Select(s => new StudentResponseDto(s.Id, s.RegistrationNumber, s.Name, s.GPA, s.Age, s.IsActive))
             .ToListAsync(ct);
-        
+
         return (items, totalCount);
     }
 
@@ -68,7 +79,7 @@ public class StudentService(TmsDbContext context, ILogger<StudentService> logger
     public async Task<bool> DeleteAsync(int id, CancellationToken ct)
     {
         var student = await context.Students.FindAsync([id], ct);
-        if(student == null)
+        if (student == null)
         {
             return false;
         }
@@ -77,7 +88,7 @@ public class StudentService(TmsDbContext context, ILogger<StudentService> logger
         return true;
     }
 
-    public async Task<bool> RegistrationNumberExistsAsync(string regNum, CancellationToken ct) => 
+    public async Task<bool> RegistrationNumberExistsAsync(string regNum, CancellationToken ct) =>
         await context.Students
             .AsNoTracking()
             .AnyAsync(s => s.RegistrationNumber == regNum, ct);

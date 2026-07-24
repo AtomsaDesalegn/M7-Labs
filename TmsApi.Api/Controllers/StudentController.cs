@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
+using TmsApi.Application.Common;
 using TmsApi.Application.DTOs;
 using TmsApi.Application.Interfaces;
-using TmsApi.Infrastructure.Services;
 
 namespace TmsApi.Api.Controllers;
 
@@ -10,7 +10,7 @@ namespace TmsApi.Api.Controllers;
 public class StudentController : ControllerBase
 {
     private readonly IStudentService _studentService;
-    
+
     public StudentController(IStudentService studentService)
     {
         _studentService = studentService;
@@ -26,12 +26,17 @@ public class StudentController : ControllerBase
     [EndpointDescription("Returns a single student detail using their unique identifier.")]
     public async Task<IActionResult> GetById(int id, CancellationToken ct)
     {
-        var student = await _studentService.GetByIdAsync(id, ct);
-        if(student == null)
-        {
-            return NotFound();
-        }
-        return Ok(student);
+        var result = await _studentService.GetByIdAsync(id, ct);
+
+        return result.Match<IActionResult>(
+            student => Ok(student),
+            (IError error) => NotFound(new ProblemDetails
+            {
+                Title = error.Code ?? "Not Found",
+                Detail = error.Message,
+                Status = StatusCodes.Status404NotFound
+            })
+        );
     }
 
     /// <summary>
@@ -46,7 +51,7 @@ public class StudentController : ControllerBase
         if (page < 1) page = 1;
         if (pageSize < 1) pageSize = 10;
         if (pageSize > 50) pageSize = 50;
-        
+
         var (items, totalCount) = await _studentService.GetPagedStudentsAsync(page, pageSize, ct);
         var totalPages = (int)Math.Ceiling((double)totalCount / pageSize);
 
@@ -70,7 +75,7 @@ public class StudentController : ControllerBase
     [EndpointDescription("Creates a new student record. The registration number must be unique.")]
     public async Task<IActionResult> Create(CreateStudentRequestDto request, CancellationToken ct)
     {
-        if(await _studentService.RegistrationNumberExistsAsync(request.RegistrationNumber, ct))
+        if (await _studentService.RegistrationNumberExistsAsync(request.RegistrationNumber, ct))
         {
             return Conflict(new ProblemDetails
             {
@@ -81,7 +86,7 @@ public class StudentController : ControllerBase
         }
         var newStudent = await _studentService.CreateAsync(request, ct);
 
-        return CreatedAtAction(nameof(GetById), new {id = newStudent.Id}, newStudent);
+        return CreatedAtAction(nameof(GetById), new { id = newStudent.Id }, newStudent);
     }
 
     /// <summary>
