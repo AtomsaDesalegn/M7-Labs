@@ -14,7 +14,7 @@ public class ValidationBehavior<TRequest, TResponse>(
     {
         // If there are no validators, just move to the next step
         if (!validators.Any())
-            return await next();
+            return await next(ct);
 
         // Run validation against the request
         var context = new ValidationContext<TRequest>(request);
@@ -29,6 +29,6 @@ public class ValidationBehavior<TRequest, TResponse>(
             throw new ValidationException(failures);
 
         // Otherwise, continue the pipeline
-        return await next();
+        return await next(ct);
     }
 }
