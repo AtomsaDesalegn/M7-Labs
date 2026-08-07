@@ -2,9 +2,16 @@ using Scalar.AspNetCore;
 using TmsApi.Api;
 using TmsApi.Api.Middleware;
 using TmsApi.Application;
-using TmsApi.Domain;
 using TmsApi.Infrastructure;
 using TmsApi.Infrastructure.Persistence;
+using TmsApi.Infrastructure.Transcripts;
+using System.Threading.Channels;
+using TmsApi.Infrastructure.Workers;
+using TmsApi.Application.Transcripts;
+using Asp.Versioning;
+using TmsApi.Api.Hubs;
+using TmsApi.Application.Notifications;
+using TmsApi.Api.Notifications;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -26,10 +33,55 @@ builder.Services
     .AddInfrastructure(builder.Configuration)
     .AddPresentation(builder.Environment);
 
+// 👈 2. ADD THIS API VERSIONING CONFIGURATION HERE
+builder.Services.AddApiVersioning(options =>
+{
+    options.DefaultApiVersion = new ApiVersion(2, 0);
+    options.AssumeDefaultVersionWhenUnspecified = true;
+    options.ReportApiVersions = true;
+    // THIS LINE TELLS ASP.NET TO READ VERSION FROM THE ROUTE (/v2/)
+    options.ApiVersionReader = new UrlSegmentApiVersionReader();
+}).AddApiExplorer(options =>
+{
+    options.GroupNameFormat = "'v'VVV";
+    options.SubstituteApiVersionInUrl = true;
+});
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowAngular", policy =>
+    policy.WithOrigins("http://localhost:4200")
+    .AllowAnyHeader()
+    .AllowAnyMethod());
+});
+
+builder.Services.AddSingleton<ITranscriptStatusStore, InMemoryTranscriptStatusStore>();
+
+builder.Services.AddSingleton(Channel.CreateBounded<TranscriptRequest>(
+    new BoundedChannelOptions(100)
+    {
+        FullMode = BoundedChannelFullMode.Wait
+    }));
+
+builder.Services.AddHostedService<TranscriptWorker>();
+
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<ITranscriptNotificationService, SignalRTranscriptNotificationService>();
+
+
+builder.Services.AddSignalR().AddStackExchangeRedis(
+builder.Configuration.GetConnectionString("Redis")!,
+options => options.Configuration.ChannelPrefix = "tms-signalr");
+
 // =========================================================================
 // 🚀 BUILD THE APPLICATION
 // =========================================================================
 var app = builder.Build();
+
+app.MapHub<TmsHub>("/hubs/tms");
+
+
+app.UseCors("AllowAngular");
 
 // =========================================================================
 // 🛣️ MIDDLEWARE PIPELINE
