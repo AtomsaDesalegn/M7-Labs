@@ -53,7 +53,14 @@ public class EnrollmentService(TmsDbContext context, ILogger<EnrollmentService> 
         await context.Enrollments
             .AsNoTracking()
             .Where(e => e.CourseId == courseId)
-            .Select(e => new EnrollmentResponseDto(e.Id, e.CourseId, e.StudentId, e.EnrolledAt))
+            .Select(e => new EnrollmentResponseDto(
+                e.Id,
+                e.CourseId,
+                e.StudentId,
+                e.EnrolledAt,
+                e.Grade,
+                e.Status.ToString()
+            ))
             .ToListAsync(ct);
 
     public async Task<IEnumerable<TmsApi.Domain.Entities.Enrollment>> GetByStudentIdAsync(int studentId, CancellationToken ct)
@@ -80,5 +87,47 @@ public class EnrollmentService(TmsDbContext context, ILogger<EnrollmentService> 
     {
         await context.Enrollments.AddAsync(enrollment, ct);
         await context.SaveChangesAsync(ct);
+    }
+
+    public async Task<EnrollmentResponseDto?> UpdateStatusAsync(int id, EnrollmentStatus newStatus, CancellationToken ct)
+    {
+
+        var enrollment = await context.Enrollments.FindAsync(new object[] { id }, ct);
+
+        if (enrollment is null)
+        {
+            return null;
+        }
+
+    
+        enrollment.Status = newStatus;
+
+
+        await context.SaveChangesAsync(ct);
+
+
+        return new EnrollmentResponseDto(
+           enrollment.Id,
+           enrollment.CourseId,
+           enrollment.StudentId,
+           enrollment.EnrolledAt,
+           enrollment.Grade,
+           enrollment.Status.ToString()
+       );
+    }
+
+    public async Task<bool> DeleteAsync(int id, CancellationToken ct)
+    {
+        var enrollment = await context.Enrollments.FindAsync(new object[] { id }, ct);
+
+        if (enrollment is null)
+        {
+            return false;
+        }
+
+        context.Enrollments.Remove(enrollment);
+        await context.SaveChangesAsync(ct);
+
+        return true;
     }
 }

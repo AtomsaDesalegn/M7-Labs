@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
-using TmsApi.Domain.Entities; // Needed for the Course entity
-using TmsApi.Infrastructure.Persistence; // Needed for TmsDbContext
+using TmsApi.Domain.Entities;
+using TmsApi.Infrastructure.Persistence;
 
 namespace TmsApi.Infrastructure.Persistence;
 
@@ -35,25 +35,107 @@ public static class DataSeeder
         ("UX-201", "Design Systems and Tokens", 22),
     ];
 
+    private static readonly (string RegNum, string Name, int Age, decimal Gpa)[] StudentsData =
+    [
+        ("STU-001", "Leul Gebre", 22, 3.8m),
+        ("STU-002", "Abebe Bikila", 24, 3.5m),
+        ("STU-003", "Marta Tadesse", 21, 3.9m),
+        ("STU-004", "Yonas Alemu", 23, 3.2m),
+        ("STU-005", "Selamawit Kebede", 22, 3.7m),
+        ("STU-006", "Dawit Haile", 25, 3.1m),
+        ("STU-007", "Bethlehem Worku", 20, 3.6m),
+        ("STU-008", "Kaleb Girma", 23, 3.4m),
+        ("STU-009", "Tigist Assefa", 21, 3.8m),
+        ("STU-010", "Ermias Tesfaye", 24, 3.3m)
+    ];
+
     public static async Task SeedAsync(TmsDbContext context, CancellationToken ct = default)
     {
-        await context.Database.MigrateAsync(ct);
+        Console.WriteLine("========> SEEDER IS RUNNING <==========");
 
-        if (await context.Courses.AnyAsync(ct))
+        try
         {
-            return;
-        }
+            await context.Database.MigrateAsync(ct);
+            Console.WriteLine("========> MIGRATIONS APPLIED <==========");
 
-        foreach (var (code, title, maxCapacity) in Courses)
-        {
-            context.Courses.Add(new Course
+            // 1. Seed Courses
+            if (!await context.Courses.AnyAsync(ct))
             {
-                Code = code,
-                Title = title,
-                MaxCapacity = maxCapacity
-            });
-        }
+                Console.WriteLine("========> SEEDING COURSES <==========");
+                foreach (var (code, title, maxCapacity) in Courses)
+                {
+                    context.Courses.Add(new Course
+                    {
+                        Code = code,
+                        Title = title,
+                        MaxCapacity = maxCapacity
+                    });
+                }
+                await context.SaveChangesAsync(ct);
+            }
 
-        await context.SaveChangesAsync(ct);
+            // 2. Seed Students
+            if (!await context.Students.AnyAsync(ct))
+            {
+                Console.WriteLine("========> SEEDING STUDENTS <==========");
+                foreach (var (regNum, name, age, gpa) in StudentsData)
+                {
+                    context.Students.Add(new Student
+                    {
+                        RegistrationNumber = regNum,
+                        Name = name,
+                        Age = age,
+                        GPA = gpa,
+                        IsActive = true,
+                        IsDeleted = false
+                    });
+                }
+                await context.SaveChangesAsync(ct);
+            }
+
+            // 3. Seed Enrollments
+            if (!await context.Enrollments.AnyAsync(ct))
+            {
+                Console.WriteLine("========> SEEDING ENROLLMENTS <==========");
+
+                var allStudents = await context.Students.ToListAsync(ct);
+                var allCourses = await context.Courses.ToListAsync(ct);
+
+                if (allStudents.Count != 0 && allCourses.Count != 0)
+                {
+                    var enrollments = new List<Enrollment>();
+                    var random = new Random(42); // Fixed seed for reproducible output
+
+                    foreach (var student in allStudents)
+                    {
+                        // Distribute 2 to 4 random courses per student
+                        int courseCount = random.Next(2, 5);
+                        var selectedCourses = allCourses.OrderBy(_ => random.Next()).Take(courseCount);
+
+                        foreach (var course in selectedCourses)
+                        {
+                            enrollments.Add(new Enrollment
+                            {
+                                StudentId = student.Id,
+                                CourseId = course.Id,
+                                EnrolledAt = DateTime.UtcNow.AddDays(-random.Next(1, 60)),
+                                IsArchived = false
+                            });
+                        }
+                    }
+
+                    context.Enrollments.AddRange(enrollments);
+                    await context.SaveChangesAsync(ct);
+                }
+            }
+
+            Console.WriteLine("========> SEEDING COMPLETE <==========");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"========> SEEDER ERROR: {ex.Message} <==========");
+            Console.WriteLine(ex.StackTrace);
+            throw;
+        }
     }
 }

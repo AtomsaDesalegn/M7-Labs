@@ -1,6 +1,7 @@
 using TmsApi.Application.DTOs;
 using LanguageExt;
 using TmsApi.Application.Common;
+using TmsApi.Domain.Entities;
 
 namespace TmsApi.Application.Interfaces;
 
@@ -15,6 +16,10 @@ public interface IEnrollmentService
     Task<bool> ExistsAsync(int courseId, int studentId, CancellationToken ct);
 
     Task<bool> ExistsAsync(int studentId, string courseCode, CancellationToken ct);
+
+    Task<EnrollmentResponseDto?> UpdateStatusAsync(int id, EnrollmentStatus newStatus, CancellationToken ct);
+
+    Task<bool> DeleteAsync(int id, CancellationToken ct);
 
     Task<Either<IError, IReadOnlyList<EnrollmentResponseDto>>> GetEnrollmentsForCourseAsync(int courseId, CancellationToken ct);
 }

@@ -1,6 +1,5 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using TmsApi.Infrastructure.Persistence;
 
@@ -62,23 +61,31 @@ public class CoursesController(TmsDbContext context) : ControllerBase
             }
         });
     }
-
-    [HttpGet("search")]
-    [EnableRateLimiting("search")]
-    public async Task<IActionResult> SearchCourses([FromQuery] string? term, CancellationToken ct = default)
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> GetCourseById(int id, CancellationToken ct = default)
     {
-        var results = await context.Courses
+        var course = await context.Courses
             .AsNoTracking()
-            .Where(c => term == null || c.Title.Contains(term) || c.Code.Contains(term))
+            .Where(c => c.Id == id)
             .Select(c => new
             {
                 c.Id,
-                c.Title,
                 c.Code,
-                c.MaxCapacity
+                c.Title,
+                c.MaxCapacity,
+                EnrollmentCount = c.Enrollments.Count
             })
-            .ToListAsync(ct);
+            .FirstOrDefaultAsync(ct);
 
-        return Ok(results);
+        if (course is null)
+        {
+            return Problem(
+                title: "Course Not Found",
+                statusCode: StatusCodes.Status404NotFound,
+                detail: $"Course with ID {id} was not found."
+            );
+        }
+
+        return Ok(course);
     }
 }

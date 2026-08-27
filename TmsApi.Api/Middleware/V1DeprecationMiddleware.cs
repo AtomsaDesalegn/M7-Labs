@@ -13,8 +13,7 @@ public class V1DeprecationMiddleware(RequestDelegate next)
                 context.Response.Headers["Deprecation"] = "true";
                 context.Response.Headers["Sunset"] = SunsetDate.ToString("R");
                 context.Response.Headers["Link"] =
-                    $"{context.Request.Scheme}://{context.Request.Host}/api/v2{context.Request.Path.Value?[7..]}>; rel = \"successor-version\"";
-
+                    $"<{context.Request.Scheme}://{context.Request.Host}/api/v2{context.Request.Path.Value?[7..]}>; rel=\"successor-version\"";
             }
 
             return Task.CompletedTask;

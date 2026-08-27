@@ -6,5 +6,7 @@ namespace TmsApi.Application.Enrollments.Commands;
 public record EnrollStudentCommand(int StudentId, string CourseCode)
     : IRequest<Result<EnrollmentCreated, EnrollmentError>>;
 
-// Changed EnrollmentId to Id
-public record EnrollmentCreated(int Id, int StudentId, string CourseCode);
+public record EnrollmentCreated(int EnrollmentId, int StudentId, string CourseCode)
+{
+    public int Id => EnrollmentId; // Compatibility getter for controllers expecting .Id
+}
