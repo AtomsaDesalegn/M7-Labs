@@ -200,7 +200,8 @@ var app = builder.Build();
 // 🛣️ MIDDLEWARE PIPELINE
 // =========================================================================
 app.UseExceptionHandler();
-app.UseMiddleware<TmsApi.Api.Middleware.RequestLoggingMiddleware>(); app.UseStatusCodePages();
+app.UseMiddleware<TmsApi.Api.Middleware.RequestLoggingMiddleware>();
+app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {
@@ -215,12 +216,22 @@ if (app.Environment.IsDevelopment())
                .AddDocument("v1", "API Version 1.0")
                .AddDocument("v2", "API Version 2.0");
     });
+}
 
+{
     using var scope = app.Services.CreateScope();
     var context = scope.ServiceProvider.GetRequiredService<TmsDbContext>();
 
-    await context.Database.MigrateAsync();
-    await DataSeeder.SeedAsync(context);
+    if (context.Database.ProviderName != null && !context.Database.ProviderName.Contains("InMemory"))
+    {
+        await context.Database.MigrateAsync();
+        await DataSeeder.SeedAsync(context);
+    }
+    else
+    {
+        await context.Database.EnsureCreatedAsync();
+        await DataSeeder.SeedAsync(context);
+    }
 }
 
 app.Use(async (context, next) =>
@@ -266,3 +277,5 @@ app.MapHealthChecks("/health/live").DisableRateLimiting();
 app.MapHealthChecks("/health/ready").DisableRateLimiting();
 
 app.Run();
+
+public partial class Program { }

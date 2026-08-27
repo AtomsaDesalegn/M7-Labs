@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using TmsApi.Domain.Entities;
-using TmsApi.Infrastructure.Persistence;
 
 namespace TmsApi.Infrastructure.Persistence;
 
@@ -55,13 +54,14 @@ public static class DataSeeder
 
         try
         {
-            await context.Database.MigrateAsync(ct);
-            Console.WriteLine("========> MIGRATIONS APPLIED <==========");
+            // Use EnsureCreatedAsync for both In-Memory and local initialization to prevent relational service exceptions during tests
+            await context.Database.EnsureCreatedAsync(ct);
+            Console.WriteLine("========> DATABASE CREATED / INITIALIZED <==========");
 
             // 1. Seed Courses
             if (!await context.Courses.AnyAsync(ct))
             {
-                Console.WriteLine("========> SEEDING COURSES <==========");
+                Console.WriteLine("========> SEEDER: SEEDING COURSES <==========");
                 foreach (var (code, title, maxCapacity) in Courses)
                 {
                     context.Courses.Add(new Course
@@ -77,7 +77,7 @@ public static class DataSeeder
             // 2. Seed Students
             if (!await context.Students.AnyAsync(ct))
             {
-                Console.WriteLine("========> SEEDING STUDENTS <==========");
+                Console.WriteLine("========> SEEDER: SEEDING STUDENTS <==========");
                 foreach (var (regNum, name, age, gpa) in StudentsData)
                 {
                     context.Students.Add(new Student
@@ -96,7 +96,7 @@ public static class DataSeeder
             // 3. Seed Enrollments
             if (!await context.Enrollments.AnyAsync(ct))
             {
-                Console.WriteLine("========> SEEDING ENROLLMENTS <==========");
+                Console.WriteLine("========> SEEDER: SEEDING ENROLLMENTS <==========");
 
                 var allStudents = await context.Students.ToListAsync(ct);
                 var allCourses = await context.Courses.ToListAsync(ct);

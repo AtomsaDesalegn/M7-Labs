@@ -20,7 +20,7 @@ public class EnrollStudentHandler(
             return Result<EnrollmentCreated, EnrollmentError>.Failure(
                 EnrollmentError.CourseNotFound(command.CourseCode));
 
-        if (course.Enrollments.Count >= course.MaxCapacity)
+        if ((course.Enrollments?.Count ?? 0) >= course.MaxCapacity)
             return Result<EnrollmentCreated, EnrollmentError>.Failure(
                 EnrollmentError.CourseFull(course.Title, course.MaxCapacity));
 

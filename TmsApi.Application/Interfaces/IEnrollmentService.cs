@@ -22,4 +22,6 @@ public interface IEnrollmentService
     Task<bool> DeleteAsync(int id, CancellationToken ct);
 
     Task<Either<IError, IReadOnlyList<EnrollmentResponseDto>>> GetEnrollmentsForCourseAsync(int courseId, CancellationToken ct);
+
+    Task AddAsync(Enrollment enrollment, CancellationToken ct);
 }
