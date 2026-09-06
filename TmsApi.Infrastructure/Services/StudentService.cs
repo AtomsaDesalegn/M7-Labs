@@ -32,6 +32,7 @@ public class StudentService(TmsDbContext context, ILogger<StudentService> logger
     {
         var student = new Student
         {
+            UserId = requestDto.UserId, // Ensure your CreateStudentRequestDto includes UserId
             RegistrationNumber = requestDto.RegistrationNumber,
             Name = requestDto.Name,
             GPA = requestDto.GPA,

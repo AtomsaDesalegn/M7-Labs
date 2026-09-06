@@ -54,7 +54,6 @@ public static class DataSeeder
 
         try
         {
-            // Use EnsureCreatedAsync for both In-Memory and local initialization to prevent relational service exceptions during tests
             await context.Database.EnsureCreatedAsync(ct);
             Console.WriteLine("========> DATABASE CREATED / INITIALIZED <==========");
 
@@ -78,10 +77,15 @@ public static class DataSeeder
             if (!await context.Students.AnyAsync(ct))
             {
                 Console.WriteLine("========> SEEDER: SEEDING STUDENTS <==========");
+
+                // Ensure there is a default fallback system user or generate placeholder IDs for seeded students
+                string defaultUserId = "system-seed-user-id";
+
                 foreach (var (regNum, name, age, gpa) in StudentsData)
                 {
                     context.Students.Add(new Student
                     {
+                        UserId = defaultUserId, // Satisfies the required UserId property
                         RegistrationNumber = regNum,
                         Name = name,
                         Age = age,
@@ -104,11 +108,10 @@ public static class DataSeeder
                 if (allStudents.Count != 0 && allCourses.Count != 0)
                 {
                     var enrollments = new List<Enrollment>();
-                    var random = new Random(42); // Fixed seed for reproducible output
+                    var random = new Random(42);
 
                     foreach (var student in allStudents)
                     {
-                        // Distribute 2 to 4 random courses per student
                         int courseCount = random.Next(2, 5);
                         var selectedCourses = allCourses.OrderBy(_ => random.Next()).Take(courseCount);
 

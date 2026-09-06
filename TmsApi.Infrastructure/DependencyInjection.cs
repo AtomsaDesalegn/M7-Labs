@@ -43,6 +43,8 @@ public static class DependencyInjection
             };
         });
 
+        services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<TmsDbContext>());
+
         return services;
     }
 }

@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>689ec1e0-e1ea-4b17-b562-e2d366d3cc61</UserSecretsId>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,9 +18,9 @@
     <!-- M7 Session 1 & 2: Documentation -->
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.StackExchangeRedis" Version="10.0.10" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.11" />
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" Version="10.8.0" />
     <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.0.10" />
-    <PackageReference Include="Microsoft.OpenApi" Version="2.0.2" />
     <PackageReference Include="Scalar.AspNetCore" Version="2.16.3" />
 
     <!-- Entity Framework Tools (Only needed in API) -->
@@ -35,16 +36,16 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Project References: These automatically bring in MediatR/FluentValidation -->
+    <!-- Project References: Cleaned up duplicate/missing paths -->
     <ProjectReference Include="..\TmsApi.Application\TmsApi.Application.csproj" />
-    <ProjectReference Include="TmsApi.Infrastructure\TmsApi.Infrastructure.csproj" />
     <ProjectReference Include="..\TmsApi.Domain\TmsApi.Domain.csproj" />
     <ProjectReference Include="..\TmsApi.Infrastructure\TmsApi.Infrastructure.csproj" />
   </ItemGroup>
 
-<ItemGroup>
-  <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
-    <_Parameter1>TmsApi.Tests</_Parameter1>
-  </AssemblyAttribute>
-</ItemGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>TmsApi.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
 </Project>

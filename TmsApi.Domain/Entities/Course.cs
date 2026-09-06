@@ -1,3 +1,5 @@
+using TmsApi.Domain.Entities;
+
 namespace TmsApi.Domain.Entities;
 
 public class Course
@@ -6,10 +8,8 @@ public class Course
     public required string Code { get; set; }
     public required string Title { get; set; }
     public int MaxCapacity { get; set; }
+    public string Schedule { get; set; } = string.Empty; // Add this line
 
-    // Foreign key string storing the instructor's User Id
     public string? InstructorId { get; set; }
-
-    // Navigation property for many-to-many relationship
     public ICollection<Enrollment> Enrollments { get; set; } = new List<Enrollment>();
 }

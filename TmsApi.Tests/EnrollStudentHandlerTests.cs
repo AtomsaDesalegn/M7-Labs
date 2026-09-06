@@ -31,7 +31,7 @@ public class EnrollStudentHandlerTests
 
         courseService
             .GetByCodeAsync("CS-401", Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(course)!); // Fixed CS8620 nullability warning
+            .Returns(Task.FromResult<Course>(course));
 
         var handler = new EnrollStudentHandler(enrollmentService, courseService);
         var command = new EnrollStudentCommand(StudentId: 99, CourseCode: "CS-401");
@@ -68,7 +68,7 @@ public class EnrollStudentHandlerTests
 
         courseService
             .GetByCodeAsync("CS-401", Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(course)!); // Fixed CS8620 nullability warning
+            .Returns(Task.FromResult<Course>(course));
 
         var handler = new EnrollStudentHandler(enrollmentService, courseService);
         var command = new EnrollStudentCommand(StudentId: 100, CourseCode: "CS-401");
@@ -105,23 +105,24 @@ public class EnrollStudentHandlerTests
 
         courseService
             .GetByCodeAsync("CS-401", Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(course)!); // Fixed CS8620 nullability warning
+            .Returns(Task.FromResult<Course>(course));
 
         enrollmentService
             .ExistsAsync(100, "CS-401", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(false));
 
-        // FIX: Use EnrollmentResponseDto to align with IEnrollmentService definition and avoid CS0246
         enrollmentService
-                    .CreateAsync(Arg.Any<int>(), Arg.Any<EnrollStudentRequest>(), Arg.Any<CancellationToken>())
-                    .Returns(Task.FromResult(new EnrollmentResponseDto(
-                        Id: 1,
-                        CourseId: 1,
-                        StudentId: 100,
-                        EnrolledAt: DateTime.UtcNow,
-                        Grade: null,
-                        Status: "Pending"
-                    )));
+            .CreateAsync(Arg.Any<int>(), Arg.Any<EnrollStudentRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new EnrollmentResponseDto(
+                Id: 1,
+                CourseId: 1,
+                CourseTitle: "Advanced Web Dev",
+                StudentId: 100,
+                StudentName: "John Doe",
+                EnrolledAt: DateTime.UtcNow,
+                Grade: null,
+                Status: "Pending"
+            )));
 
         var handler = new EnrollStudentHandler(enrollmentService, courseService);
         var command = new EnrollStudentCommand(StudentId: 100, CourseCode: "CS-401");

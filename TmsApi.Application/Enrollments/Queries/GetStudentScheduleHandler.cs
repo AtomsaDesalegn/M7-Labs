@@ -1,23 +1,30 @@
 using MediatR;
-using TmsApi.Application.DTOs;
+using Microsoft.EntityFrameworkCore;
 using TmsApi.Application.Interfaces;
+using TmsApi.Domain.Entities;
 
 namespace TmsApi.Application.Enrollments.Queries;
 
-public class GetStudentScheduleHandler(IEnrollmentService repo)
+public class GetStudentScheduleQueryHandler(IApplicationDbContext context)
     : IRequestHandler<GetStudentScheduleQuery, ScheduleDto>
 {
     public async Task<ScheduleDto> Handle(
-        GetStudentScheduleQuery query, CancellationToken ct)
+        GetStudentScheduleQuery request,
+        CancellationToken cancellationToken)
     {
-        var enrollments = await repo.GetByStudentIdAsync(query.StudentId, ct);
+        var enrollments = await context.Enrollments
+            .AsNoTracking()
+            .Where((Enrollment e) => e.StudentId == request.StudentId)
+            .Include(e => e.Course)
+            .ToListAsync(cancellationToken);
 
-        // Using null-conditional operator (?.) to prevent NullReferenceException
-        var items = enrollments.Select(e => new ScheduleItemDto(
-            e.Course?.Code ?? "Unknown",
-            e.Course?.Title ?? "Unknown",
-            "TBD")).ToList();
+        var courses = enrollments.Select(e => new ScheduleItemDto(
+            e.Course?.Code ?? string.Empty,
+            e.Course?.Title ?? string.Empty,
+            e.Course?.Schedule ?? string.Empty,
+            e.Status.ToString()
+        )).ToList();
 
-        return new ScheduleDto(query.StudentId, items);
+        return new ScheduleDto(request.StudentId, courses);
     }
 }

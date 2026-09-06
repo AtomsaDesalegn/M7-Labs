@@ -11,12 +11,27 @@ namespace TmsApi.Infrastructure.Services;
 
 public class EnrollmentService(TmsDbContext context, ILogger<EnrollmentService> logger) : IEnrollmentService
 {
-    public Task<EnrollmentResponseDto?> GetByIdAsync(int courseId, int id, CancellationToken ct) =>
-        context.Enrollments
+    public async Task<EnrollmentResponseDto?> GetByIdAsync(int courseId, int id, CancellationToken ct)
+    {
+        var enrollment = await context.Enrollments
+            .Include(e => e.Course)
+            .Include(e => e.Student)
             .AsNoTracking()
-            .Where(e => e.Id == id && e.CourseId == courseId)
-            .Select(e => new EnrollmentResponseDto(e.Id, e.CourseId, e.StudentId, e.EnrolledAt))
-            .FirstOrDefaultAsync(ct);
+            .FirstOrDefaultAsync(e => e.Id == id && e.CourseId == courseId, ct);
+
+        if (enrollment is null) return null;
+
+        return new EnrollmentResponseDto(
+            enrollment.Id,
+            enrollment.CourseId,
+            enrollment.Course?.Title ?? string.Empty,
+            enrollment.StudentId,
+            enrollment.Student?.Name ?? string.Empty,
+            enrollment.EnrolledAt,
+            enrollment.Grade,
+            enrollment.Status.ToString()
+        );
+    }
 
     public async Task<EnrollmentResponseDto> CreateAsync(int courseId, EnrollStudentRequest request, CancellationToken ct)
     {
@@ -40,30 +55,48 @@ public class EnrollmentService(TmsDbContext context, ILogger<EnrollmentService> 
     public async Task<Either<IError, IReadOnlyList<EnrollmentResponseDto>>> GetEnrollmentsForCourseAsync(int courseId, CancellationToken ct)
     {
         var enrollments = await context.Enrollments
+            .Include(e => e.Course)
+            .Include(e => e.Student)
             .AsNoTracking()
             .Where(e => e.CourseId == courseId)
-            .Select(e => new EnrollmentResponseDto(e.Id, e.CourseId, e.StudentId, e.EnrolledAt))
             .ToListAsync(ct);
 
-        // Corrected: Wrapped in Prelude.Right to satisfy the Either<IError, ...> return type
-        return Prelude.Right<IError, IReadOnlyList<EnrollmentResponseDto>>(enrollments);
+        var dtos = enrollments.Select(e => new EnrollmentResponseDto(
+            e.Id,
+            e.CourseId,
+            e.Course?.Title ?? string.Empty,
+            e.StudentId,
+            e.Student?.Name ?? string.Empty,
+            e.EnrolledAt,
+            e.Grade,
+            e.Status.ToString()
+        )).ToList();
+
+        return Prelude.Right<IError, IReadOnlyList<EnrollmentResponseDto>>(dtos);
     }
 
-    public async Task<IEnumerable<EnrollmentResponseDto>> GetByCourseIdAsync(int courseId, CancellationToken ct) =>
-        await context.Enrollments
+    public async Task<IEnumerable<EnrollmentResponseDto>> GetByCourseIdAsync(int courseId, CancellationToken ct)
+    {
+        var enrollments = await context.Enrollments
+            .Include(e => e.Course)
+            .Include(e => e.Student)
             .AsNoTracking()
             .Where(e => e.CourseId == courseId)
-            .Select(e => new EnrollmentResponseDto(
-                e.Id,
-                e.CourseId,
-                e.StudentId,
-                e.EnrolledAt,
-                e.Grade,
-                e.Status.ToString()
-            ))
             .ToListAsync(ct);
 
-    public async Task<IEnumerable<TmsApi.Domain.Entities.Enrollment>> GetByStudentIdAsync(int studentId, CancellationToken ct)
+        return enrollments.Select(e => new EnrollmentResponseDto(
+            e.Id,
+            e.CourseId,
+            e.Course?.Title ?? string.Empty,
+            e.StudentId,
+            e.Student?.Name ?? string.Empty,
+            e.EnrolledAt,
+            e.Grade,
+            e.Status.ToString()
+        ));
+    }
+
+    public async Task<IEnumerable<Enrollment>> GetByStudentIdAsync(int studentId, CancellationToken ct)
     {
         return await context.Enrollments
             .Include(e => e.Course)
@@ -83,7 +116,7 @@ public class EnrollmentService(TmsDbContext context, ILogger<EnrollmentService> 
             .AnyAsync(e => e.StudentId == studentId && e.Course.Code == courseCode, ct);
     }
 
-    public async Task AddAsync(TmsApi.Domain.Entities.Enrollment enrollment, CancellationToken ct)
+    public async Task AddAsync(Enrollment enrollment, CancellationToken ct)
     {
         await context.Enrollments.AddAsync(enrollment, ct);
         await context.SaveChangesAsync(ct);
@@ -91,29 +124,29 @@ public class EnrollmentService(TmsDbContext context, ILogger<EnrollmentService> 
 
     public async Task<EnrollmentResponseDto?> UpdateStatusAsync(int id, EnrollmentStatus newStatus, CancellationToken ct)
     {
-
-        var enrollment = await context.Enrollments.FindAsync(new object[] { id }, ct);
+        var enrollment = await context.Enrollments
+            .Include(e => e.Course)
+            .Include(e => e.Student)
+            .FirstOrDefaultAsync(e => e.Id == id, ct);
 
         if (enrollment is null)
         {
             return null;
         }
 
-    
         enrollment.Status = newStatus;
-
-
         await context.SaveChangesAsync(ct);
-
 
         return new EnrollmentResponseDto(
            enrollment.Id,
            enrollment.CourseId,
+           enrollment.Course?.Title ?? string.Empty,
            enrollment.StudentId,
+           enrollment.Student?.Name ?? string.Empty,
            enrollment.EnrolledAt,
            enrollment.Grade,
            enrollment.Status.ToString()
-       );
+        );
     }
 
     public async Task<bool> DeleteAsync(int id, CancellationToken ct)
@@ -129,5 +162,47 @@ public class EnrollmentService(TmsDbContext context, ILogger<EnrollmentService> 
         await context.SaveChangesAsync(ct);
 
         return true;
+    }
+
+    public async Task<bool> ApproveAsync(int enrollmentId, CancellationToken ct)
+    {
+        var enrollment = await context.Enrollments.FindAsync([enrollmentId], ct);
+
+        if (enrollment is null)
+            return false;
+
+        enrollment.Status = EnrollmentStatus.Approved;
+        await context.SaveChangesAsync(ct);
+
+        return true;
+    }
+    public async Task<bool> RejectAsync(int id, CancellationToken ct)
+    {
+        var enrollment = await context.Enrollments.FindAsync([id], ct);
+        if (enrollment == null) return false;
+
+        enrollment.Status = EnrollmentStatus.Rejected;
+        await context.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<IReadOnlyList<EnrollmentResponseDto>> GetAllAsync(CancellationToken ct = default)
+    {
+        var enrollments = await context.Enrollments
+            .Include(e => e.Course)
+            .Include(e => e.Student)
+            .AsNoTracking()
+            .ToListAsync(ct);
+
+        return enrollments.Select(e => new EnrollmentResponseDto(
+            e.Id,
+            e.CourseId,
+            e.Course?.Title ?? string.Empty,
+            e.StudentId,
+            e.Student?.Name ?? string.Empty,
+            e.EnrolledAt,
+            e.Grade,
+            e.Status.ToString()
+        )).ToList();
     }
 }

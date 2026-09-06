@@ -1,6 +1,8 @@
+using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using TmsApi.Application.Common;
 using TmsApi.Application.DTOs;
+using TmsApi.Application.Enrollments.Queries;
 using TmsApi.Application.Interfaces;
 
 namespace TmsApi.Api.Controllers;
@@ -10,10 +12,12 @@ namespace TmsApi.Api.Controllers;
 public class StudentController : ControllerBase
 {
     private readonly IStudentService _studentService;
+    private readonly ISender _sender;
 
-    public StudentController(IStudentService studentService)
+    public StudentController(IStudentService studentService, ISender sender)
     {
         _studentService = studentService;
+        _sender = sender;
     }
 
     /// <summary>
@@ -37,6 +41,21 @@ public class StudentController : ControllerBase
                 Status = StatusCodes.Status404NotFound
             })
         );
+    }
+
+    /// <summary>
+    /// Get student schedule including course statuses
+    /// </summary>
+    [HttpGet("{id:int}/schedule")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [EndpointSummary("Get student schedule")]
+    [EndpointDescription("Returns the schedule and enrollment status (Approved, Rejected, Pending) for a student.")]
+    public async Task<IActionResult> GetSchedule(int id, CancellationToken ct)
+    {
+        var query = new GetStudentScheduleQuery(id);
+        var result = await _sender.Send(query, ct);
+
+        return Ok(result);
     }
 
     /// <summary>

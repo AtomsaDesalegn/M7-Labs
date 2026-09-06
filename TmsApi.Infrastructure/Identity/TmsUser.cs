@@ -7,4 +7,6 @@ public class TmsUser : IdentityUser
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;
     public string? Department { get; set; }
+    public string? RegistrationNumber { get; set; } // Add this property
+    public bool IsApproved { get; set; } = true;
 }

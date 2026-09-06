@@ -1,3 +1,5 @@
+using Asp.Versioning;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -10,8 +12,9 @@ using TmsApi.Infrastructure.Services;
 namespace TmsApi.Api.Controllers;
 
 [ApiController]
-[ApiExplorerSettings(GroupName = "v1")]
-[Route("api/v1/[controller]")]
+[ApiVersion("1.0")]
+[ApiVersion("2.0")]
+[Route("api/v{version:apiVersion}/auth")]
 [Tags("Authentication")]
 [Produces("application/json")]
 public class AuthController(
@@ -19,7 +22,8 @@ public class AuthController(
     RoleManager<IdentityRole> roleManager,
     SignInManager<TmsUser> signInManager,
     TmsDbContext context,
-    TokenService tokenService) : ControllerBase
+    TokenService tokenService,
+    IWebHostEnvironment environment) : ControllerBase
 {
     public record RegisterRequest(
         string Email,
@@ -96,14 +100,15 @@ public class AuthController(
 
         await userManager.ResetAccessFailedCountAsync(user);
 
-        // Force sign in using the HttpContext authentication service directly
+        // Block unapproved instructors from logging in
+/*         if (!user.IsApproved && await userManager.IsInRoleAsync(user, "Instructor"))
+        {
+            return Unauthorized(new { detail = "Your account is pending admin approval." });
+        } */
+
+        // Properly issue the authentication ticket cookie recognized by ASP.NET Core [Authorize]
         await signInManager.SignInAsync(user, isPersistent: true);
 
-        // Debug check: Is the user authenticated in the current context right now?
-        var isAuthenticated = HttpContext.User.Identity?.IsAuthenticated;
-        Console.WriteLine($"[DEBUG] User signed in. IsAuthenticated: {isAuthenticated}");
-
-        // Generate JWT access token and refresh token upon successful login
         var roles = await userManager.GetRolesAsync(user);
         var accessToken = tokenService.GenerateJwt(user, roles);
 
@@ -126,7 +131,8 @@ public class AuthController(
             userId = user.Id,
             email = user.Email,
             firstName = user.FirstName,
-            lastName = user.LastName
+            lastName = user.LastName,
+            role = roles.FirstOrDefault() ?? "Student"
         });
     }
 
@@ -147,7 +153,6 @@ public class AuthController(
             return Unauthorized(new { detail = "Invalid refresh token." });
         }
 
-        // Theft Detection: If an ALREADY-USED token is submitted, revoke ALL tokens for this user!
         if (storedToken.IsUsed)
         {
             var userTokens = await context.RefreshTokens
@@ -168,10 +173,8 @@ public class AuthController(
             return Unauthorized(new { detail = "Refresh token expired or revoked." });
         }
 
-        // Mark current token as used
         storedToken.IsUsed = true;
 
-        // Issue brand-new Refresh Token pair
         var newRefreshToken = new RefreshToken
         {
             Token = Guid.NewGuid().ToString("N"),
@@ -196,6 +199,7 @@ public class AuthController(
     }
 
     [HttpGet("me")]
+    [Authorize]
     [EndpointSummary("Get current user")]
     [EndpointDescription("Returns the currently authenticated user's profile details and role.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -215,11 +219,16 @@ public class AuthController(
         }
 
         var roles = await userManager.GetRolesAsync(user);
+        var primaryRole = roles.FirstOrDefault() ?? "Student";
+        var freshAccessToken = tokenService.GenerateJwt(user, roles);
 
         return Ok(new
         {
-            displayName = $"{user.FirstName} {user.LastName}",
-            role = roles.FirstOrDefault() ?? "User"
+            accessToken = freshAccessToken,
+            email = user.Email,
+            firstName = user.FirstName,
+            lastName = user.LastName,
+            role = primaryRole
         });
     }
 }

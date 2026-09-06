@@ -1,7 +1,9 @@
 namespace TmsApi.Application.DTOs;
+
 public record CreateStudentRequestDto(
+    string UserId,
     string RegistrationNumber,
     string Name,
-    Decimal GPA,
+    decimal GPA,
     int Age
 );
